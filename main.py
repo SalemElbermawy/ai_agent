@@ -33,6 +33,9 @@ from langchain_classic.agents import AgentExecutor, create_openai_tools_agent
 import datetime
 import os
 
+from email.mime.text import MIMEText
+
+import base64
 
 API_KEY=""
 SCOPES=[
@@ -40,7 +43,8 @@ SCOPES=[
     'https://www.googleapis.com/auth/calendar',
     'https://www.googleapis.com/auth/tasks',
     'https://www.googleapis.com/auth/spreadsheets',
-    "https://www.googleapis.com/auth/drive"
+    "https://www.googleapis.com/auth/drive",
+    "https://www.googleapis.com/auth/gmail.send",
     
 ]
 
@@ -56,6 +60,32 @@ calender_service=build("calendar","v3",credentials=creds)
 tasks_service=build("tasks","v1",credentials=creds)
 
 gc=gspread.authorize(creds)
+
+gmail_service=build("gmail","v1",credentials=creds)
+
+
+@tool
+
+def send_email(receiver_email:str,subject:str,body:str) -> str:
+    
+    """Send an email to a specific receiver using the system's service account."""
+    try:
+        message=MIMEText(body)
+        message["to"]=receiver_email
+        message["subject"]=subject
+        
+        raw_message=base64.urlsafe_b64encode(message.as_bytes()).decode("utf-8")
+        
+        create_message={"raw":raw_message}
+        
+        gmail_service.users().messages().send(userId="me",body=create_message).execute()
+        
+        return "Email sent successfully !!"
+    
+    except Exception as e:
+        return f"Failed to send, {e}"
+    
+    
 
 
 @tool
@@ -92,7 +122,7 @@ def google_calendar(summary:str,stat_time:str,end_time:str) -> str:
         return "error !!!"
     
     
-tools=[google_tasks,google_calendar]
+tools=[google_tasks,google_calendar,send_email]
 
 
 class SheetRow(BaseModel):
@@ -115,6 +145,7 @@ prompt = ChatPromptTemplate.from_messages(
             2. Extract all necessary parameters such as titles, notes, and specific date/time information.
             3. If the user mentions relative times (like 'tomorrow', 'next Monday', 'in 2 hours'), calculate the exact date and time using the 'Today' reference provided in the input.
             4. Execute the appropriate tool and provide a clear, concise confirmation response to the user.
+            5. You send email to the distination of "mail" has all details and proccess which you did in the email.
                     
          """),
         MessagesPlaceholder(variable_name="chat_history"),
